@@ -8,10 +8,13 @@ use App\Models\Country;
 use App\Models\Job;
 use App\Models\JobApplication;
 use App\Models\JobApplicationAttachment;
+use App\Services\Cv\CvEngine;
+use App\Services\Cv\JevClient;
 use App\Services\CvAnalysisService;
 use App\Support\HtmlSanitizer;
 use App\Support\JobRequirements;
 use App\Support\KeywordMatcher;
+use App\Support\PlainText;
 use App\Support\VectorSimilarity;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -225,22 +228,40 @@ class CompanyController extends Controller
         $this->authorizeJob($job);
         $company = Auth::user()->company;
 
-        $jobHasCurrentVector = (bool) $job->description_vector && $job->description_vector_model === VectorSimilarity::MODEL_ID;
+        $usaJev = CvEngine::jevActivo();
+
+        // Com o JEV não há nada para pré-calcular do lado da vaga — a descrição
+        // inteira viaja com cada candidatura, ao contrário do vector, que
+        // precisava de ser gerado uma vez e reaproveitado.
+        $jobHasCurrentVector = $usaJev
+            ? true
+            : ((bool) $job->description_vector && $job->description_vector_model === VectorSimilarity::MODEL_ID);
+
         $jobKeywords = KeywordMatcher::extractKeywords($job->description, $job->title);
 
         $applications = $job->applications()->with('files')->orderByDesc('id')->get()
-            ->map(function (JobApplication $application) use ($job, $jobHasCurrentVector, $jobKeywords) {
+            ->map(function (JobApplication $application) use ($job, $jobHasCurrentVector, $jobKeywords, $usaJev) {
+                // "Termos encontrados" é uma sobreposição de palavras entre a vaga
+                // e o CV — não depende de vector nem de JEV, por isso continua
+                // igual nos dois motores; é a pontuação que muda de fonte.
+                $keywordResult = KeywordMatcher::score($jobKeywords, $application->cv_text);
+                $application->matched_keywords = $keywordResult['matched'] ?? [];
+
+                if ($usaJev) {
+                    $application->match_score = $application->jev_score;
+                    $application->has_current_vector = $application->jev_score !== null;
+
+                    return $application;
+                }
+
                 $applicationHasCurrentVector = (bool) $application->cv_vector && $application->cv_vector_model === VectorSimilarity::MODEL_ID;
 
                 $semanticScore = ($jobHasCurrentVector && $applicationHasCurrentVector)
                     ? VectorSimilarity::cosine($job->description_vector, $application->cv_vector)
                     : null;
 
-                $keywordResult = KeywordMatcher::score($jobKeywords, $application->cv_text);
-
                 $application->match_score = KeywordMatcher::blend($semanticScore, $keywordResult['score'] ?? null);
                 $application->has_current_vector = $applicationHasCurrentVector;
-                $application->matched_keywords = $keywordResult['matched'] ?? [];
 
                 return $application;
             })
@@ -253,6 +274,14 @@ class CompanyController extends Controller
     public function analyzeJobDescription(Job $job, CvAnalysisService $analysis)
     {
         $this->authorizeJob($job);
+
+        if (CvEngine::jevActivo()) {
+            // Nada para pré-calcular: o JEV recebe a vaga inteira em cada
+            // candidatura, não há vector de vaga nenhum para gerar e guardar
+            // aqui — ao contrário do motor de vectores, que precisa de o fazer
+            // uma vez para depois comparar com cada CV.
+            return response()->json(['ok' => true]);
+        }
 
         // Só a secção de requisitos vai para o vector: o resto do anúncio (quem é a
         // empresa, o convite, para onde enviar o CV) repete-se em qualquer vaga e
@@ -304,10 +333,47 @@ class CompanyController extends Controller
             ], 502);
         }
 
+        if (CvEngine::jevActivo()) {
+            return $this->analyzeApplicationComJev($application, $result);
+        }
+
         $application->update([
             'cv_text' => $result['text'],
             'cv_vector' => $result['vector'],
             'cv_vector_model' => $result['model'],
+            'cv_analyzed_at' => now(),
+        ]);
+
+        return response()->json(['ok' => true]);
+    }
+
+    /**
+     * O mesmo passo, mas com o JEV a comparar a candidatura com a vaga
+     * directamente — sem vector de vaga nenhum guardado, porque não há um: a
+     * descrição inteira (título + texto) viaja com cada CV, tal como já
+     * acontece em "Verifique o seu CV" (CvCheckController).
+     *
+     * @param array{text: string, vector: array<int, float>, model: string} $result
+     */
+    private function analyzeApplicationComJev(JobApplication $application, array $result)
+    {
+        $job = $application->job;
+        $descricaoVaga = $job->title . "
+
+" . PlainText::fromHtml($job->description);
+
+        $pontuacao = (new JevClient())->compatibilidade($descricaoVaga, (string) $result['text']);
+
+        if ($pontuacao === null) {
+            return response()->json([
+                'ok' => false,
+                'message' => 'Não foi possível analisar este CV. Tente novamente dentro de momentos.',
+            ], 502);
+        }
+
+        $application->update([
+            'cv_text' => $result['text'],
+            'jev_score' => $pontuacao,
             'cv_analyzed_at' => now(),
         ]);
 

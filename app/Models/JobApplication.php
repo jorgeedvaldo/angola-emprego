@@ -24,6 +24,7 @@ class JobApplication extends Model
         'cv_vector',
         'cv_vector_model',
         'cv_analyzed_at',
+        'jev_score',
     ];
 
     protected $casts = [

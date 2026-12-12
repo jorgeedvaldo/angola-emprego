@@ -16,8 +16,9 @@ namespace App\Services\Cv;
  * a correr exactamente como corria. É por isso que isto é um interruptor e não
  * uma substituição — se o JEV não der o que se espera, não há nada para desfazer.
  *
- * A análise de candidaturas das empresas (CompanyController), que grava
- * pontuações na base de dados, nunca passa por aqui: fica sempre nos vectores.
+ * A análise de candidaturas das empresas (CompanyController) também passa por
+ * aqui: com o JEV activo grava a pontuação em job_applications.jev_score; nos
+ * vectores continua a gravar em cv_vector, exactamente como sempre gravou.
  */
 class CvEngine
 {

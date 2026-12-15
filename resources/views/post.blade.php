@@ -141,7 +141,7 @@
                     <div class="card-body">
                          <div class="d-flex flex-wrap gap-2">
                             @foreach($categories as $item)
-                              <a href="{{ url('/categories/' . $item['id']) }}" class="badge bg-light text-dark border p-2 text-decoration-none">{{ $item->name }}</a>
+                              <a href="{{ url('/vagas?category=' . $item->slug) }}" class="badge bg-light text-dark border p-2 text-decoration-none">{{ $item->name }}</a>
                             @endforeach
                          </div>
                     </div>

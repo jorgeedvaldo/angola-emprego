@@ -61,6 +61,13 @@ Route::post('/vagas/{slug}/candidatar', [JobApplicationController::class, 'store
 Route::get('/blog', [BlogController::class, 'index']);
 Route::get('/noticias', [BlogController::class, 'index']);
 Route::get('/atm-com-dinheiro', [ToolsController::class, 'index']);
+// "Ainda estou aqui": o aviso de presença que cada página aberta manda de
+// minuto a minuto, para o painel de admin saber quantos estão online. Limite
+// folgado porque muita gente partilha o mesmo IP nas redes móveis.
+Route::post('/presenca', [\App\Http\Controllers\PresencaController::class, 'ping'])
+    ->name('presenca')
+    ->middleware('throttle:presenca');
+
 // Sitemap e feeds: sem conta, sem limite nenhum até agora, e são as rotas que
 // os crawlers (Google, Bing, agregadores de vagas, leitores de RSS) mais
 // visitam. O sitemap em particular varre as vagas, os artigos, os cursos e as

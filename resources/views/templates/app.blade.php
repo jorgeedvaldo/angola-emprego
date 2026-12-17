@@ -502,6 +502,14 @@
 
   <!-- Main JS File -->
   <script src="@asset('assets/js/main.js')"></script>
+
+  {{-- Presença: o aviso de "estou aqui" que alimenta o contador de online do admin.
+       Só para quem tem sessão iniciada: os visitantes sem conta não se contam. --}}
+  @auth
+    <script src="@asset('assets/js/presenca.js')"
+      data-url="{{ route('presenca') }}"
+      data-intervalo="{{ config('presenca.intervalo') }}"></script>
+  @endauth
   @yield('footer-scripts')
 </body>
 

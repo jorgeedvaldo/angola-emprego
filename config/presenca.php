@@ -7,9 +7,10 @@ return [
     | Quem está online
     |--------------------------------------------------------------------------
     |
-    | Cada página aberta no browser avisa o servidor, de tempos a tempos, de que
-    | ainda está lá (public/assets/js/presenca.js). Quem avisou dentro da
-    | `janela` conta como online.
+    | Só se contam os utilizadores cadastrados. Cada página aberta no browser
+    | por alguém com sessão iniciada avisa o servidor, de tempos a tempos, de
+    | que ainda está lá (public/assets/js/presenca.js). Quem avisou dentro da
+    | `janela` conta como online. Os visitantes sem conta nem avisam.
     |
     | Não há websocket: o alojamento partilhado não deixa correr um servidor
     | permanente, e para contar pessoas um aviso por minuto chega e sobra.
@@ -26,7 +27,7 @@ return [
 
     // Onde ficam os registos. Ficheiros e não base de dados, de propósito: o
     // alojamento só dá 30 ligações ao MySQL, e um aviso por minuto de cada
-    // visitante ia comer-lhas.
+    // utilizador ia comer-lhas.
     'pasta' => env('PRESENCA_PASTA'),
 
 ];

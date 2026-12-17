@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Quem, em concreto, está online com a sessão iniciada — do mais recente para
- * o mais antigo. Os visitantes sem conta não têm nome, só entram na contagem.
+ * o mais antigo.
  */
 class UtilizadoresOnlineLista extends BaseWidget
 {
@@ -38,12 +38,7 @@ class UtilizadoresOnlineLista extends BaseWidget
 
     protected function getTableEmptyStateHeading(): ?string
     {
-        return 'Ninguém com sessão iniciada está online agora';
-    }
-
-    protected function getTableEmptyStateDescription(): ?string
-    {
-        return 'Os visitantes sem conta contam nos números de cima, mas não aparecem aqui.';
+        return 'Nenhum utilizador cadastrado está online agora';
     }
 
     protected function getTableQuery(): Builder

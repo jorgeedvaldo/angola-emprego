@@ -6,6 +6,7 @@ use App\Filament\Widgets\UtilizadoresOnlineLista;
 use App\Filament\Widgets\UtilizadoresOnlineStats;
 use App\Models\User;
 use App\Services\PresencaOnline;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -14,10 +15,12 @@ use Livewire\Livewire;
 use Tests\TestCase;
 
 /**
- * Quantos estão online, no painel de admin.
+ * Quantos utilizadores cadastrados estão online, no painel de admin.
  *
- * O que estes testes guardam com mais cuidado é o custo: um aviso por minuto
- * de cada visitante não pode tocar na base de dados, que só dá 30 ligações.
+ * Só se contam os cadastrados: quem não tem sessão iniciada não é registado em
+ * lado nenhum, nem sequer avisa. E o custo continua a ser o que decidiu o
+ * desenho — um aviso por minuto de cada utilizador não pode tocar na base de
+ * dados, que só dá 30 ligações.
  */
 class PresencaOnlineTest extends TestCase
 {
@@ -46,7 +49,12 @@ class PresencaOnlineTest extends TestCase
         return app(PresencaOnline::class);
     }
 
-    /** O mesmo que a página faz: um POST, com a sessão que o browser já tiver. */
+    private function ficheiros(): array
+    {
+        return array_map('basename', glob($this->pasta . '/*') ?: []);
+    }
+
+    /** O que a página faz: um POST, com a sessão que o browser já tiver. */
     private function avisar(array $sessao = [])
     {
         return $this->withSession($sessao)->postJson('/presenca');
@@ -59,170 +67,116 @@ class PresencaOnlineTest extends TestCase
 
     // ------------------------------------------------------------ o serviço
 
-    public function test_it_counts_users_and_visitors_separately()
+    public function test_it_counts_each_registered_user_once()
     {
-        $this->presenca()->registar(7, 'sessao-a');
-        $this->presenca()->registar(null, 'sessao-b');
-        $this->presenca()->registar(null, 'sessao-c');
+        $this->presenca()->registar(7);
+        $this->presenca()->registar(8);
 
-        $this->assertSame(
-            ['total' => 3, 'utilizadores' => 1, 'visitantes' => 2],
-            $this->presenca()->contar()
-        );
+        $this->assertSame(2, $this->presenca()->contar());
     }
 
     /** O mesmo utilizador em dois separadores, ou no telemóvel e no computador, é uma pessoa. */
-    public function test_one_user_on_two_devices_counts_once()
+    public function test_one_user_pinging_from_two_places_counts_once()
     {
-        $this->presenca()->registar(7, 'telemovel');
-        $this->presenca()->registar(7, 'computador');
+        $this->presenca()->registar(7);
+        $this->presenca()->registar(7);
 
-        $this->assertSame(1, $this->presenca()->contar()['utilizadores']);
-    }
-
-    public function test_the_same_visitor_pinging_again_still_counts_once()
-    {
-        $this->presenca()->registar(null, 'sessao-a');
-        $this->presenca()->registar(null, 'sessao-a');
-
-        $this->assertSame(1, $this->presenca()->contar()['visitantes']);
-    }
-
-    /** Quem inicia sessão deixa de ser visitante; senão contava duas vezes durante a janela. */
-    public function test_a_visitor_who_logs_in_stops_counting_as_a_visitor()
-    {
-        $this->presenca()->registar(null, 'sessao-a');
-        $this->presenca()->registar(7, 'sessao-a');
-
-        $this->assertSame(
-            ['total' => 1, 'utilizadores' => 1, 'visitantes' => 0],
-            $this->presenca()->contar()
-        );
+        $this->assertSame(1, $this->presenca()->contar());
     }
 
     public function test_someone_who_stops_pinging_drops_off_after_the_window()
     {
-        $this->presenca()->registar(7, 'a');
-        $this->presenca()->registar(null, 'b');
+        $this->presenca()->registar(7);
 
         $this->travel(179)->seconds();
-        $this->assertSame(2, $this->presenca()->contar()['total'], 'Ainda dentro da janela.');
+        $this->assertSame(1, $this->presenca()->contar(), 'Ainda dentro da janela.');
 
         $this->travel(2)->seconds();
-        $this->assertSame(0, $this->presenca()->contar()['total'], 'Passou a janela de 180 s.');
+        $this->assertSame(0, $this->presenca()->contar(), 'Passou a janela de 180 s.');
     }
 
     public function test_pinging_again_keeps_someone_online()
     {
-        $this->presenca()->registar(7, 'a');
+        $this->presenca()->registar(7);
 
         $this->travel(150)->seconds();
-        $this->presenca()->registar(7, 'a');
+        $this->presenca()->registar(7);
 
         $this->travel(150)->seconds();
-        $this->assertSame(1, $this->presenca()->contar()['utilizadores']);
+        $this->assertSame(1, $this->presenca()->contar());
     }
 
     public function test_the_users_come_back_most_recent_first()
     {
-        $this->presenca()->registar(1, 'a');
+        $this->presenca()->registar(1);
         $this->travel(10)->seconds();
-        $this->presenca()->registar(2, 'b');
+        $this->presenca()->registar(2);
         $this->travel(10)->seconds();
-        $this->presenca()->registar(3, 'c');
+        $this->presenca()->registar(3);
 
         $this->assertSame([3, 2, 1], array_keys($this->presenca()->utilizadores()));
     }
 
     public function test_old_records_are_cleaned_up_and_recent_ones_are_not()
     {
-        $this->presenca()->registar(7, 'a');
+        $this->presenca()->registar(7);
         $this->travel(10)->minutes();
-        $this->presenca()->registar(8, 'b');
+        $this->presenca()->registar(8);
 
         // Cinco janelas = 15 minutos: o primeiro tem 10, ainda fica.
         $this->assertSame(0, $this->presenca()->limpar());
 
         $this->travel(6)->minutes();
         $this->assertSame(1, $this->presenca()->limpar(), 'O de há 16 minutos sai.');
-        $this->assertCount(1, glob($this->pasta . '/u-*'));
+        $this->assertSame(['u-8'], $this->ficheiros());
     }
 
     public function test_an_empty_or_missing_folder_counts_zero()
     {
-        $this->assertSame(
-            ['total' => 0, 'utilizadores' => 0, 'visitantes' => 0],
-            $this->presenca()->contar()
-        );
+        $this->assertSame(0, $this->presenca()->contar());
     }
 
-    /** O nome do ficheiro nunca leva o id da sessão em claro. */
-    public function test_the_session_id_is_never_written_to_disk_in_clear()
+    /**
+     * Antes de só contar cadastrados, os visitantes também eram registados em
+     * ficheiros `v-…`. Num servidor que correu essa versão ainda lá estão: não
+     * podem contar, e a limpeza tem de os levar.
+     */
+    public function test_leftover_visitor_files_from_the_old_version_are_not_counted_and_get_cleaned()
     {
-        $this->presenca()->registar(null, 'ID-DE-SESSAO-SECRETO');
+        $this->presenca()->registar(7);
+        touch($this->pasta . '/v-' . sha1('antigo'), now()->getTimestamp());
 
-        foreach (glob($this->pasta . '/*') as $ficheiro) {
-            $this->assertStringNotContainsString('SECRETO', $ficheiro);
-        }
+        $this->assertSame(1, $this->presenca()->contar(), 'Um ficheiro de visitante não conta.');
+
+        $this->travel(16)->minutes();
+        $this->presenca()->limpar();
+
+        $this->assertSame([], $this->ficheiros());
     }
 
     // ------------------------------------------------------------ o endpoint
 
-    public function test_a_page_that_pings_is_counted_as_a_visitor()
-    {
-        $this->avisar()->assertNoContent();
-
-        $this->assertSame(1, $this->presenca()->contar()['visitantes']);
-    }
-
-    /**
-     * O Laravel muda o id da sessão ao iniciar sessão. O visitante de antes e o
-     * utilizador de depois são a mesma pessoa, e só o identificador do browser
-     * o diz — sem ele, cada login deixava um visitante fantasma durante a janela.
-     */
-    public function test_logging_in_does_not_leave_a_ghost_visitor_behind()
-    {
-        $utilizador = User::factory()->create();
-        $browser = str_repeat('ab12', 8);
-
-        $this->withSession([])->postJson('/presenca', ['v' => $browser])->assertNoContent();
-        $this->assertSame(1, $this->presenca()->contar()['visitantes']);
-
-        // Depois do login: sessão nova (outro id), mesmo browser.
-        $this->flushSession();
-        $this->withSession($this->sessaoDe($utilizador))->postJson('/presenca', ['v' => $browser])->assertNoContent();
-
-        $this->assertSame(
-            ['total' => 1, 'utilizadores' => 1, 'visitantes' => 0],
-            $this->presenca()->contar()
-        );
-    }
-
-    /** Vem do cliente: com a forma errada, ignora-se e usa-se a sessão. */
-    public function test_a_malformed_browser_id_is_ignored()
-    {
-        foreach (['../../etc/passwd', 'x', str_repeat('z', 40), '<script>'] as $lixo) {
-            $this->postJson('/presenca', ['v' => $lixo])->assertNoContent();
-        }
-
-        foreach (glob($this->pasta . '/*') as $ficheiro) {
-            $this->assertMatchesRegularExpression('#/(u-\d+|v-[a-f0-9]{40})$#', $ficheiro);
-        }
-    }
-
-    public function test_a_logged_in_page_is_counted_as_a_user()
+    public function test_a_logged_in_page_is_counted()
     {
         $utilizador = User::factory()->create();
 
         $this->avisar($this->sessaoDe($utilizador))->assertNoContent();
 
         $this->assertSame([$utilizador->id], array_keys($this->presenca()->utilizadores()));
-        $this->assertSame(0, $this->presenca()->contar()['visitantes']);
+    }
+
+    /** O ponto do pedido: quem não tem conta não é contado, nem registado em lado nenhum. */
+    public function test_a_ping_without_a_login_is_ignored_and_writes_nothing()
+    {
+        $this->avisar()->assertNoContent();
+        $this->postJson('/presenca', ['v' => str_repeat('ab12', 8)])->assertNoContent();
+
+        $this->assertSame(0, $this->presenca()->contar());
+        $this->assertSame([], $this->ficheiros());
     }
 
     /**
-     * O ponto central: um aviso por minuto de cada pessoa não pode custar uma
-     * única consulta, nem para visitantes nem para utilizadores com sessão.
+     * Um aviso por minuto de cada utilizador não pode custar uma única consulta.
      */
     public function test_a_ping_does_not_touch_the_database()
     {
@@ -241,9 +195,7 @@ class PresencaOnlineTest extends TestCase
 
     public function test_a_ping_needs_no_csrf_token()
     {
-        // O TestCase desliga a verificação de CSRF por omissão? Não: este
-        // pedido tem de passar mesmo assim, porque a página pode estar aberta
-        // há mais tempo do que o token.
+        // A página pode estar aberta há mais tempo do que o token.
         $this->postJson('/presenca')->assertNoContent();
     }
 
@@ -252,11 +204,16 @@ class PresencaOnlineTest extends TestCase
         $this->assertContains($this->get('/presenca')->getStatusCode(), [404, 405]);
     }
 
-    public function test_the_layout_includes_the_ping_script_with_its_url_and_interval()
+    public function test_the_script_is_included_only_for_logged_in_users()
     {
         config(['presenca.intervalo' => 45]);
 
         $this->get('/sobre')
+            ->assertOk()
+            ->assertDontSee('assets/js/presenca.js', false);
+
+        $this->actingAs(User::factory()->create())
+            ->get('/sobre')
             ->assertOk()
             ->assertSee('assets/js/presenca.js', false)
             ->assertSee('data-url="' . route('presenca') . '"', false)
@@ -270,43 +227,43 @@ class PresencaOnlineTest extends TestCase
         return User::factory()->create(['is_admin' => true]);
     }
 
-    public function test_the_stats_widget_shows_the_counts()
+    public function test_the_stats_widget_shows_only_registered_users()
     {
-        $this->presenca()->registar(11, 'a');
-        $this->presenca()->registar(12, 'b');
-        $this->presenca()->registar(null, 'c');
+        $this->presenca()->registar(11);
+        $this->presenca()->registar(12);
+        $this->presenca()->registar(13);
+
+        // Um visitante a avisar não muda nada.
+        $this->avisar()->assertNoContent();
 
         $this->actingAs($this->admin());
 
         Livewire::test(UtilizadoresOnlineStats::class)
-            ->assertSee('Online agora')
-            ->assertSee('Com conta')
-            ->assertSee('Visitantes')
-            ->assertSeeInOrder(['Online agora', '3', 'Com conta', '2', 'Visitantes', '1']);
+            ->assertSeeInOrder(['Utilizadores online agora', '3'])
+            ->assertDontSee('Visitantes')
+            ->assertDontSee('Com conta');
     }
 
     public function test_the_list_widget_names_who_is_online_and_only_them()
     {
         $ana = User::factory()->create(['name' => 'Ana Online']);
         $rui = User::factory()->create(['name' => 'Rui Offline']);
-        $eva = User::factory()->company()->create(['name' => 'Eva Empresa']);
+        $eva = User::factory()->company()->create(['name' => 'Eva Silva']);
 
-        $this->presenca()->registar($ana->id, 'a');
-        $this->presenca()->registar($eva->id, 'b');
+        $this->presenca()->registar($ana->id);
+        $this->presenca()->registar($eva->id);
 
         $this->actingAs($this->admin());
 
         Livewire::test(UtilizadoresOnlineLista::class)
             ->assertCanSeeTableRecords([$ana, $eva])
-            ->assertCanNotSeeTableRecords([$rui])
-            ->assertSee('Candidato')
-            ->assertSee('Empresa');
+            ->assertCanNotSeeTableRecords([$rui]);
     }
 
     /**
-     * O tipo de conta e a hora vêm de funções por linha. O nome "Eva Silva" não
-     * contém nenhuma das palavras que se procuram — com "Eva Empresa" o teste
-     * passava mesmo com a coluna errada.
+     * O tipo de conta e a hora vêm de funções por linha, e o Filament só lhes
+     * passa a linha se o parâmetro se chamar $record. O nome "Eva Silva" não
+     * contém nenhuma das palavras que se procuram.
      */
     public function test_the_list_shows_each_rows_own_account_type_and_last_seen()
     {
@@ -314,10 +271,10 @@ class PresencaOnlineTest extends TestCase
         $candidata = User::factory()->create(['name' => 'Rita Lopes']);
         $administradora = User::factory()->create(['name' => 'Joana Admin', 'is_admin' => true]);
 
-        $this->presenca()->registar($empresa->id, 'a');
+        $this->presenca()->registar($empresa->id);
         $this->travel(45)->seconds();
-        $this->presenca()->registar($candidata->id, 'b');
-        $this->presenca()->registar($administradora->id, 'c');
+        $this->presenca()->registar($candidata->id);
+        $this->presenca()->registar($administradora->id);
 
         $this->actingAs($administradora);
 
@@ -327,9 +284,8 @@ class PresencaOnlineTest extends TestCase
             ->assertSeeInOrder(['Rita Lopes', 'Candidato'])
             ->assertSeeInOrder(['Joana Admin', 'Administrador']);
 
-        // Cada linha com a sua hora: a da Eva tem 45 s, as outras acabaram de avisar.
-        $deEva = \Carbon\Carbon::createFromTimestamp($this->presenca()->utilizadores()[$empresa->id])->diffForHumans();
-        $deRita = \Carbon\Carbon::createFromTimestamp($this->presenca()->utilizadores()[$candidata->id])->diffForHumans();
+        $deEva = Carbon::createFromTimestamp($this->presenca()->utilizadores()[$empresa->id])->diffForHumans();
+        $deRita = Carbon::createFromTimestamp($this->presenca()->utilizadores()[$candidata->id])->diffForHumans();
 
         $this->assertNotSame($deEva, $deRita);
         $widget->assertSee($deEva)->assertSee($deRita)->assertDontSee('—');
@@ -340,9 +296,9 @@ class PresencaOnlineTest extends TestCase
         $primeiro = User::factory()->create(['name' => 'Chegou Primeiro']);
         $ultimo = User::factory()->create(['name' => 'Chegou Agora']);
 
-        $this->presenca()->registar($primeiro->id, 'a');
+        $this->presenca()->registar($primeiro->id);
         $this->travel(30)->seconds();
-        $this->presenca()->registar($ultimo->id, 'b');
+        $this->presenca()->registar($ultimo->id);
 
         $this->actingAs($this->admin());
 
@@ -355,18 +311,14 @@ class PresencaOnlineTest extends TestCase
         $this->actingAs($this->admin());
 
         Livewire::test(UtilizadoresOnlineLista::class)
-            ->assertSee('Ninguém com sessão iniciada está online agora');
+            ->assertSee('Nenhum utilizador cadastrado está online agora');
     }
 
-    /** Os dois aparecem no painel, em cima de tudo o resto, e só para quem é admin. */
     public function test_both_widgets_show_up_on_the_admin_dashboard()
     {
-        $this->presenca()->registar(null, 'a');
-
         $this->actingAs($this->admin())
             ->get('/admin')
             ->assertOk()
-            ->assertSee('Online agora')
             ->assertSee('Utilizadores online agora');
     }
 

@@ -1,13 +1,13 @@
 /**
- * Avisa o servidor de que esta página está aberta, para o painel de admin saber
- * quantas pessoas estão online. Ver App\Services\PresencaOnline.
+ * Avisa o servidor de que este utilizador tem a página aberta, para o painel de
+ * admin saber quantos cadastrados estão online. Ver App\Services\PresencaOnline.
+ *
+ * Só é incluído para quem tem sessão iniciada — os visitantes sem conta não são
+ * contados, por isso nem sequer avisam.
  *
  * Só avisa enquanto o separador está à vista: alguém que deixou o site aberto
  * noutro separador há uma hora não está "online" em nenhum sentido útil, e
  * deixa de contar passada a janela.
- *
- * Os robôs não executam JavaScript, por isso não chegam aqui — é por isso que a
- * contagem são pessoas e não pedidos.
  */
 (function () {
     var script = document.currentScript;
@@ -20,42 +20,9 @@
     var intervalo = Math.max(15, parseInt(script.dataset.intervalo, 10) || 60) * 1000;
     var temporizador = null;
 
-    /**
-     * Um identificador deste browser, que sobrevive ao login: o Laravel muda o
-     * id da sessão quando alguém inicia sessão, e sem isto o visitante de há
-     * um instante e o utilizador de agora contavam como duas pessoas.
-     */
-    function identificador() {
-        try {
-            var guardado = localStorage.getItem('presenca_id');
-
-            if (guardado && /^[a-f0-9]{16,64}$/.test(guardado)) {
-                return guardado;
-            }
-
-            var bytes = new Uint8Array(16);
-            crypto.getRandomValues(bytes);
-            var novo = Array.prototype.map.call(bytes, function (b) {
-                return ('0' + b.toString(16)).slice(-2);
-            }).join('');
-
-            localStorage.setItem('presenca_id', novo);
-
-            return novo;
-        } catch (e) {
-            // Armazenamento bloqueado (navegação privada, por exemplo): o
-            // servidor cai no id da sessão, que só falha no instante do login.
-            return '';
-        }
-    }
-
     function avisar() {
-        var corpo = new URLSearchParams();
-        corpo.set('v', identificador());
-
         fetch(url, {
             method: 'POST',
-            body: corpo,
             credentials: 'same-origin',
             keepalive: true,
             headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' },

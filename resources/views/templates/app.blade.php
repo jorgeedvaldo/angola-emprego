@@ -502,6 +502,11 @@
 
   <!-- Main JS File -->
   <script src="@asset('assets/js/main.js')"></script>
+
+  {{-- Presença: o aviso de "estou aqui" que alimenta o contador de online do admin. --}}
+  <script src="@asset('assets/js/presenca.js')"
+    data-url="{{ route('presenca') }}"
+    data-intervalo="{{ config('presenca.intervalo') }}"></script>
   @yield('footer-scripts')
 </body>
 

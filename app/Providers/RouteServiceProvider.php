@@ -48,5 +48,14 @@ class RouteServiceProvider extends ServiceProvider
         RateLimiter::for('api', function (Request $request) {
             return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
         });
+
+        // O aviso de presença chega de minuto a minuto de cada página aberta, e
+        // a chave é só o IP: o limitador por omissão tenta identificar o
+        // utilizador, o que é uma consulta à base de dados por aviso — o custo
+        // que este endpoint existe para não ter. Limite folgado porque muita
+        // gente partilha o mesmo IP nas redes móveis.
+        RateLimiter::for('presenca', function (Request $request) {
+            return Limit::perMinute(120)->by($request->ip());
+        });
     }
 }

@@ -12,6 +12,10 @@ use Filament\Widgets\StatsOverviewWidget\Card;
 
 class StatsOverview extends BaseWidget
 {
+    // Totais que mudam de hora a hora: de 5 em 5 segundos, por omissão, eram
+    // doze pedidos por minuto com a sessão do administrador.
+    protected static ?string $pollingInterval = '60s';
+
     protected function getCards(): array
     {
         return [

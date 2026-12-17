@@ -12,9 +12,6 @@ class VerifyCsrfToken extends Middleware
      * @var array<int, string>
      */
     protected $except = [
-        // O aviso de presença só marca "esta sessão está aberta" — não muda
-        // nada que importe. Com token, uma página aberta há mais tempo do que a
-        // sessão deixava de contar e enchia os registos de erros 419.
-        'presenca',
+        //
     ];
 }

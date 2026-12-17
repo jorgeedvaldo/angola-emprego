@@ -28,18 +28,34 @@ class PresencaOnlineTest extends TestCase
 
     private string $pasta;
 
+    private string $sessoes;
+
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->pasta = sys_get_temp_dir() . '/presenca-teste-' . bin2hex(random_bytes(4));
-        config(['presenca.pasta' => $this->pasta, 'presenca.janela' => 180]);
+        $this->sessoes = sys_get_temp_dir() . '/sessoes-teste-' . bin2hex(random_bytes(4));
+        mkdir($this->sessoes, 0775, true);
+
+        // Sessões em ficheiros, como em produção: o aviso de presença lê o
+        // utilizador do ficheiro da sessão, e com a sessão "array" dos testes
+        // não havia ficheiro nenhum para ler.
+        config([
+            'presenca.pasta' => $this->pasta,
+            'presenca.janela' => 180,
+            'session.driver' => 'file',
+            'session.files' => $this->sessoes,
+        ]);
         $this->app->forgetInstance(PresencaOnline::class);
+        $this->app->forgetInstance('session');
+        $this->app->forgetInstance('session.store');
     }
 
     protected function tearDown(): void
     {
         File::deleteDirectory($this->pasta);
+        File::deleteDirectory($this->sessoes);
 
         parent::tearDown();
     }
@@ -54,15 +70,47 @@ class PresencaOnlineTest extends TestCase
         return array_map('basename', glob($this->pasta . '/*') ?: []);
     }
 
-    /** O que a página faz: um POST, com a sessão que o browser já tiver. */
-    private function avisar(array $sessao = [])
+    /** Cria o ficheiro de uma sessão e devolve o seu id — o que o Laravel faria ao iniciar sessão. */
+    private function criarSessao(array $dados = []): string
     {
-        return $this->withSession($sessao)->postJson('/presenca');
+        $id = \Illuminate\Support\Str::random(40);
+
+        app('session')->driver()->getHandler()->write($id, serialize($dados + ['_token' => 'x']));
+
+        return $id;
     }
 
-    private function sessaoDe(User $utilizador): array
+    private function sessaoDe(User $utilizador): string
     {
-        return [Auth::guard('web')->getName() => $utilizador->id];
+        return $this->criarSessao([Auth::guard('web')->getName() => $utilizador->id]);
+    }
+
+    /**
+     * O que a página faz: um POST com o cookie da sessão que o browser tiver.
+     * O cookie vai cifrado, como no browser — a rota tem o EncryptCookies para o
+     * poder ler, e deitaria fora um cookie em claro como se fosse adulterado.
+     */
+    private function avisar(?string $sessao = null)
+    {
+        if ($sessao !== null) {
+            // withCredentials(): sem isto o postJson() não envia cookie nenhum,
+            // e o aviso chegava sempre como o de um visitante. O fetch() da
+            // página usa credentials: 'same-origin', que é o mesmo.
+            $this->withCredentials()->withCookie(config('session.cookie'), $sessao);
+        }
+
+        return $this->postJson(route('presenca'));
+    }
+
+    private function conteudoDasSessoes(): array
+    {
+        $estado = [];
+
+        foreach (glob($this->sessoes . '/*') as $ficheiro) {
+            $estado[basename($ficheiro)] = [md5_file($ficheiro), filemtime($ficheiro)];
+        }
+
+        return $estado;
     }
 
     // ------------------------------------------------------------ o serviço
@@ -169,15 +217,55 @@ class PresencaOnlineTest extends TestCase
     public function test_a_ping_without_a_login_is_ignored_and_writes_nothing()
     {
         $this->avisar()->assertNoContent();
-        $this->postJson('/presenca', ['v' => str_repeat('ab12', 8)])->assertNoContent();
+        $this->avisar($this->criarSessao())->assertNoContent();   // sessão de visitante, sem utilizador
+        $this->avisar(str_repeat('z', 40))->assertNoContent();    // cookie para uma sessão que não existe
+        $this->avisar('lixo')->assertNoContent();                 // cookie que nem tem a forma de uma sessão
 
         $this->assertSame(0, $this->presenca()->contar());
         $this->assertSame([], $this->ficheiros());
     }
 
     /**
-     * Um aviso por minuto de cada utilizador não pode custar uma única consulta.
+     * O que este endpoint existe para garantir: um aviso não grava a sessão nem
+     * devolve cookie. Um pedido que a grave desfaz o login ou o logout que o
+     * utilizador faça noutro separador enquanto ele está a meio — foi o erro
+     * "página expirada" que apareceu com a presença online.
      */
+    public function test_a_ping_never_writes_the_session_or_sets_a_cookie()
+    {
+        $sessao = $this->sessaoDe(User::factory()->create());
+        $antes = $this->conteudoDasSessoes();
+
+        $this->travel(30)->seconds();   // para a data de modificação mostrar qualquer escrita
+
+        $resposta = $this->avisar($sessao)->assertNoContent();
+
+        $this->assertSame([], $resposta->headers->getCookies(), 'O aviso devolveu cookies.');
+        $this->assertSame($antes, $this->conteudoDasSessoes(), 'O aviso alterou um ficheiro de sessão.');
+    }
+
+    /** E não cria sessões: um visitante sem cookie não deixa ficheiro nenhum. */
+    public function test_a_ping_never_creates_a_session()
+    {
+        $this->avisar()->assertNoContent();
+
+        $this->assertSame([], $this->conteudoDasSessoes());
+    }
+
+    /** Se a sessão já expirou, o utilizador deixa de contar — o aviso não a mantém viva. */
+    public function test_an_expired_session_stops_counting()
+    {
+        $utilizador = User::factory()->create();
+        $sessao = $this->sessaoDe($utilizador);
+
+        $this->travel(config('session.lifetime') + 1)->minutes();
+
+        $this->avisar($sessao)->assertNoContent();
+
+        $this->assertSame(0, $this->presenca()->contar());
+    }
+
+    /** O aviso não faz uma única consulta, nem para visitantes nem para utilizadores. */
     public function test_a_ping_does_not_touch_the_database()
     {
         $utilizador = User::factory()->create();
@@ -193,15 +281,31 @@ class PresencaOnlineTest extends TestCase
         $this->assertSame([], $consultas, 'Um aviso de presença fez consultas: ' . implode(' | ', $consultas));
     }
 
+    /**
+     * A razão de ser da rota estar em routes/api.php: nenhum middleware que
+     * arranque a sessão, e o limitador por IP em vez do do grupo "api", que
+     * identifica o utilizador (uma consulta por aviso).
+     */
+    public function test_the_ping_route_has_no_session_middleware_and_its_own_limiter()
+    {
+        $rota = app('router')->getRoutes()->getByName('presenca');
+        $middleware = app('router')->gatherRouteMiddleware($rota);
+
+        $this->assertNotContains(\Illuminate\Session\Middleware\StartSession::class, $middleware);
+        $this->assertNotContains(\Illuminate\Routing\Middleware\ThrottleRequests::class . ':api', $middleware);
+        $this->assertContains(\Illuminate\Routing\Middleware\ThrottleRequests::class . ':presenca', $middleware);
+        $this->assertContains(\App\Http\Middleware\EncryptCookies::class, $middleware);
+    }
+
     public function test_a_ping_needs_no_csrf_token()
     {
         // A página pode estar aberta há mais tempo do que o token.
-        $this->postJson('/presenca')->assertNoContent();
+        $this->postJson(route('presenca'))->assertNoContent();
     }
 
     public function test_only_post_is_accepted()
     {
-        $this->assertContains($this->get('/presenca')->getStatusCode(), [404, 405]);
+        $this->assertContains($this->get(route('presenca'))->getStatusCode(), [404, 405]);
     }
 
     public function test_the_script_is_included_only_for_logged_in_users()

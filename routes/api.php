@@ -26,6 +26,20 @@ Route::match(['put', 'patch'], '/posts/{identificador}', [PostController::class,
 
 Route::get('/jobs/{id}', [JobController::class, 'getById']);
 
+// "Ainda estou aqui": o aviso de presença que cada página aberta, com sessão
+// iniciada, manda de minuto a minuto. Está aqui, e não em web.php, de propósito:
+// o grupo "web" arranca a sessão, e um pedido que a arranca lê-a no início e
+// grava-a no fim — o que, em segundo plano, desfaz o login ou o logout que o
+// utilizador faça noutro separador entretanto. Ver PresencaController.
+//
+// O EncryptCookies é preciso para ler o cookie da sessão. O limitador é por IP
+// (muita gente partilha o mesmo IP nas redes móveis) porque o do grupo "api"
+// identifica o utilizador, e isso é uma consulta à base de dados por aviso.
+Route::post('/presenca', [\App\Http\Controllers\PresencaController::class, 'ping'])
+    ->name('presenca')
+    ->withoutMiddleware('throttle:api')
+    ->middleware([\App\Http\Middleware\EncryptCookies::class, 'throttle:presenca']);
+
 Route::get('/users', [App\Http\Controllers\Api\UserController::class, 'index']);
 
 Route::middleware('auth:sanctum')->get('/user', function (Request $request) {

@@ -61,13 +61,6 @@ Route::post('/vagas/{slug}/candidatar', [JobApplicationController::class, 'store
 Route::get('/blog', [BlogController::class, 'index']);
 Route::get('/noticias', [BlogController::class, 'index']);
 Route::get('/atm-com-dinheiro', [ToolsController::class, 'index']);
-// "Ainda estou aqui": o aviso de presença que cada página aberta manda de
-// minuto a minuto, para o painel de admin saber quantos estão online. Limite
-// folgado porque muita gente partilha o mesmo IP nas redes móveis.
-Route::post('/presenca', [\App\Http\Controllers\PresencaController::class, 'ping'])
-    ->name('presenca')
-    ->middleware('throttle:presenca');
-
 // Sitemap e feeds: sem conta, sem limite nenhum até agora, e são as rotas que
 // os crawlers (Google, Bing, agregadores de vagas, leitores de RSS) mais
 // visitam. O sitemap em particular varre as vagas, os artigos, os cursos e as
@@ -76,6 +69,13 @@ Route::post('/presenca', [\App\Http\Controllers\PresencaController::class, 'ping
 Route::get('/sitemap.xml', [HomeController::class, 'siteMapGenerator'])->name('sitemap')->middleware('throttle:20,1');
 Route::get('/feed', [HomeController::class, 'feedGenerator'])->name('feed')->middleware('throttle:30,1');
 
+
+// Sair só aceita POST, mas um GET a estes endereços acontece mesmo: depois de um
+// "página expirada" o navegador fica no endereço do logout, e um recarregamento
+// (ou clicar na barra de endereço) é um GET. Em vez do 405 do Filament, ou do
+// 404 do /{slug}, leva-se a pessoa para onde ia.
+Route::get('/logout', fn () => redirect('/'));
+Route::get('/' . config('filament.core_path') . '/logout', fn () => redirect(url(config('filament.path'))));
 
 // Public profile by username (e.g. /@joao.silva)
 Route::get('/@{username}', [App\Http\Controllers\ProfileController::class, 'publicProfile'])->name('profile.public');

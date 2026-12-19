@@ -1,4 +1,5 @@
 @extends('templates.app')
+@section('anuncios', 'ferramentas')
 @section('title', __('site.analisador.meta_titulo'))
 @section('description', __('site.analisador.meta_descricao'))
 @section('canonical_link', url('/analisador-de-cv'))

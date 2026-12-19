@@ -1,4 +1,5 @@
 @extends('templates.app')
+@section('anuncios', 'inicio')
 @section('title', __('site.home.meta_titulo'))
 @section('description', __('site.home.meta_descricao'))
 @section('canonical_link', url('/'))

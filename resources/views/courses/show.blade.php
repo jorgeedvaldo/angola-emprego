@@ -1,4 +1,5 @@
 @extends('templates.app')
+@section('anuncios', 'cursos')
 
 @section('title', $course->title)
 @section('description', \Illuminate\Support\Str::limit(strip_tags($course->description), 150))

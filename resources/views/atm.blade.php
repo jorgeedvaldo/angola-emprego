@@ -1,4 +1,5 @@
 @extends('templates.app')
+@section('anuncios', 'ferramentas')
 @section('title', __('site.atm.meta_titulo'))
 @section('description', __('site.atm.meta_descricao'))
 @section('canonical_link', url('/atm-com-dinheiro'))

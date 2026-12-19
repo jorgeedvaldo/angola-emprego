@@ -1,4 +1,5 @@
 @extends('templates.app')
+@section('anuncios', 'conta')
 @section('robots', \App\Support\Seo::ROBOTS_ESCONDIDO)
 
 @section('title', __('site.auth.entrar'))

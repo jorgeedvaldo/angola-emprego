@@ -1,4 +1,5 @@
 @extends('templates.app')
+@section('anuncios', 'inicio')
 @section('title', 'Termos e Condições')
 @section('description', 'É uma plataforma que reúne oportunidades de emprego no solo angolano, tendo como fonte principal o "Jornal de Angola", criada aos 5 de Dezembro de 2018, a Empregos Yoyota tem ajudado muita gente a encontrar empregos no solo angolano')
 @section('canonical_link', url('/terms'))

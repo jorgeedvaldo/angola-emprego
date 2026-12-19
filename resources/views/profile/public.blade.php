@@ -1,4 +1,5 @@
 @extends('templates.app')
+@section('anuncios', 'perfil_publico')
 
 @section('title', 'Perfil de ' . $user->name)
 @section('description', ($user->bio ? \Illuminate\Support\Str::limit($user->bio, 160) : 'Perfil profissional de ' . $user->name . ' — Habilidades, experiência e formação.'))

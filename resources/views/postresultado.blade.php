@@ -1,4 +1,5 @@
 @extends('templates.app')
+@section('anuncios', 'artigo')
 @section('title', 'Resultados da Prova do Concurso do CSMJ (Conselho Superior da Magistratura Judicial)')
 @section('description', 'Consulte a lista provisória de classificação final do concurso público do CSMJ - Conselho Superior da Magistratura Judicial de Angola 2026. Pesquise pelo seu nome e veja o seu resultado.')
 @section('canonical_link', url('/noticias/resultados-concurso-csmj-2026'))

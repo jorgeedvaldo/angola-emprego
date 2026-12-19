@@ -73,9 +73,14 @@
     gtag('config', 'G-VW5BKCFM0R');
   </script>
 
-  <!-- AdSense -->
-  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2118765549976668"
+  {{-- AdSense. O script dos anúncios automáticos só se carrega se o administrador
+       deixou ligados os anúncios desta zona (@section('anuncios')): é o único
+       jeito de os desligar numa página — o AdSense põe-nos onde quer, desde que
+       o script lá esteja. Ver App\Support\Anuncios. --}}
+  @if(\App\Support\Anuncios::activo(trim($__env->yieldContent('anuncios'))))
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ \App\Support\Anuncios::cliente() }}"
     crossorigin="anonymous"></script>
+  @endif
 
   <!-- Open Graph / Facebook -->
   <meta property="og:type" content="@yield('og_type', 'website')" />

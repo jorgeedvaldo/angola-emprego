@@ -1,4 +1,5 @@
 @extends('templates.app')
+@section('anuncios', 'sobre')
 @section('schema_tipo', 'FAQPage')
 @section('title', __('site.sobre.meta_titulo'))
 @section('description', __('site.sobre.meta_descricao'))

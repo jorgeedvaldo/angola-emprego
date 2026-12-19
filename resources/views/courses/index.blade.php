@@ -1,4 +1,5 @@
 @extends('templates.app')
+@section('anuncios', 'cursos')
 @section('schema_tipo', 'CollectionPage')
 
 @section('title', __('site.cursos.meta_titulo'))

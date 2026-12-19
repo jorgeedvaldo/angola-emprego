@@ -1,4 +1,5 @@
 @extends('templates.app')
+@section('anuncios', 'cursos')
 @section('robots', \App\Support\Seo::ROBOTS_ESCONDIDO)
 
 @section('title', __('site.cursos.verificacao_titulo'))

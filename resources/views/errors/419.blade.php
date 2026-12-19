@@ -1,4 +1,5 @@
 @extends('templates.app')
+@section('anuncios', 'erros')
 @section('robots', \App\Support\Seo::ROBOTS_ESCONDIDO)
 
 @section('title', __('site.erros.419_meta'))

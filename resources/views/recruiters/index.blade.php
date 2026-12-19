@@ -1,4 +1,5 @@
 @extends('templates.app')
+@section('anuncios', 'empresas')
 @section('title', __('site.recrutadores.titulo'))
 @section('description', __('site.recrutadores.intro'))
 @section('canonical_link', url('/empresas-e-recrutadores'))

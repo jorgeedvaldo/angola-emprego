@@ -1,4 +1,5 @@
 @extends('templates.app')
+@section('anuncios', 'vaga_detalhe')
 @section('title', $job->title)
 @section('description', Str::limit(strip_tags($job->description), 160))
 @section('canonical_link', url('/vagas/' . $job->slug))
@@ -219,12 +220,13 @@
               target="_blank"><i class="bi bi-whatsapp"></i></a>
           </div>
 
+          @if(\App\Support\Anuncios::activo('vaga_detalhe'))
           <!-- AD 1 -->
           <div class="my-4 text-center">
             <script async
-              src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2118765549976668"
+              src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ \App\Support\Anuncios::cliente() }}"
               crossorigin="anonymous"></script>
-            <ins class="adsbygoogle" style="display:block" data-ad-client="ca-pub-2118765549976668"
+            <ins class="adsbygoogle" style="display:block" data-ad-client="{{ \App\Support\Anuncios::cliente() }}"
               data-ad-slot="5838441610" data-ad-format="auto" data-full-width-responsive="true"></ins>
             <script>
               (adsbygoogle = window.adsbygoogle || []).push({});
@@ -234,15 +236,16 @@
           <!-- AD 2 -->
           <div class="my-4 text-center">
             <script async
-              src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2118765549976668"
+              src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ \App\Support\Anuncios::cliente() }}"
               crossorigin="anonymous"></script>
             <ins class="adsbygoogle" style="display:block; text-align:center;" data-ad-layout="in-article"
-              data-ad-format="fluid" data-ad-client="ca-pub-2118765549976668" data-ad-slot="7583808877">
+              data-ad-format="fluid" data-ad-client="{{ \App\Support\Anuncios::cliente() }}" data-ad-slot="7583808877">
             </ins>
             <script>
               (adsbygoogle = window.adsbygoogle || []).push({});
             </script>
           </div>
+          @endif
 
         </div>
 

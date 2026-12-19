@@ -1,4 +1,5 @@
 @extends('templates.app')
+@section('anuncios', 'artigo')
 @section('title', $post->title)
 @section('description', Str::limit(strip_tags($post->description), 160))
 @section('canonical_link', url('/noticias/' . $post->slug))

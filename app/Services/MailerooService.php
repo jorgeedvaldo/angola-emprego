@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Company;
 use App\Models\User;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -26,6 +27,47 @@ class MailerooService
             view('emails.company-verification', compact('user', 'url'))->render(),
             "Confirme o email da sua empresa através deste link: {$url}",
             'company-email-verification'
+        );
+    }
+
+    /**
+     * Avisa a empresa de que o cadastro foi aprovado.
+     *
+     * Vai para o email da conta — o de quem se registou, que já recebeu a
+     * confirmação — e não para o email público de contacto da empresa, que pode
+     * ser uma caixa partilhada que ninguém lê.
+     */
+    public function sendCompanyApproved(Company $company): bool
+    {
+        $user = $company->user;
+
+        if (!$user) {
+            Log::warning('Maileroo email not sent because the company has no account.', [
+                'type' => 'company-approved',
+                'company_id' => $company->id,
+            ]);
+
+            return false;
+        }
+
+        $url = route('company.dashboard');
+
+        // A página só é pública com o email confirmado (Company::isPublic): não
+        // se oferece uma ligação que ainda daria 404.
+        $paginaPublica = $user->hasVerifiedEmail() ? url('/company/' . $company->slug) : null;
+
+        $plain = __('site.emails.aprovada_texto', ['empresa' => $company->name])
+            . "\n\n" . __('site.emails.aprovada_botao') . ": {$url}"
+            . "\n\n" . ($paginaPublica
+                ? __('site.emails.aprovada_publica') . " {$paginaPublica}"
+                : __('site.emails.aprovada_confirmar'));
+
+        return $this->send(
+            $user,
+            __('site.emails.aprovada_assunto'),
+            view('emails.company-approved', compact('user', 'company', 'url', 'paginaPublica'))->render(),
+            $plain,
+            'company-approved'
         );
     }
 

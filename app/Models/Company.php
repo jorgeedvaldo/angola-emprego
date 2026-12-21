@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\MailerooService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
@@ -36,6 +37,19 @@ class Company extends Model
 
     public const MAX_ATTACHMENTS_LIMIT = 10;
 
+    /**
+     * O que aconteceu ao email de aprovação na última gravação: 'enviado',
+     * 'falhou', ou null se nessa gravação não houve aprovação nenhuma.
+     *
+     * Existe para o painel poder dizê-lo ao administrador. Um email que falha
+     * nunca impede a aprovação — mas não pode falhar em silêncio, ou a empresa
+     * fica à espera sem que ninguém saiba.
+     *
+     * Declarada de propósito: sem a declaração o Eloquent trataria isto como um
+     * atributo da tabela e tentaria gravá-lo.
+     */
+    public ?string $resultadoDoEmailDeAprovacao = null;
+
     protected $casts = [
         'max_attachments' => 'integer',
         'approved_at' => 'datetime',
@@ -55,6 +69,21 @@ class Company extends Model
                     $company->approved_at = null;
                     $company->approved_by = null;
                 }
+            }
+        });
+
+        // Assim que a empresa passa a aprovada, recebe o email a dizê-lo. Só na
+        // transição: gravar outra vez uma empresa já aprovada, ou editar-lhe os
+        // dados, não volta a enviar nada.
+        static::updated(function (Company $company) {
+            if (
+                $company->wasChanged('approval_status')
+                && $company->approval_status === 'approved'
+                && $company->getOriginal('approval_status') !== 'approved'
+            ) {
+                $company->resultadoDoEmailDeAprovacao = app(MailerooService::class)->sendCompanyApproved($company)
+                    ? 'enviado'
+                    : 'falhou';
             }
         });
     }

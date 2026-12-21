@@ -726,6 +726,13 @@ return [
         'senha_conta_candidato' => 'de candidato',
         'senha_botao' => 'Criar nova senha',
         'senha_rodape' => 'Este link expira em 60 minutos. Se não fez este pedido, pode ignorar esta mensagem.',
+        'aprovada_assunto' => 'A sua empresa foi aprovada',
+        'aprovada_titulo' => 'A sua empresa foi aprovada',
+        'aprovada_texto' => 'A equipa do Angola Emprego aprovou o cadastro de :empresa. Já pode publicar vagas e receber candidaturas.',
+        'aprovada_botao' => 'Abrir o painel da empresa',
+        'aprovada_confirmar' => 'Falta só confirmar o seu email: enquanto não o fizer, a página pública da empresa não fica visível. No painel pode pedir um novo email de confirmação.',
+        'aprovada_publica' => 'A página pública da sua empresa:',
+        'aprovada_rodape' => 'Recebeu esta mensagem porque cadastrou uma empresa no Angola Emprego.',
     ],
 
     'recrutadores' => [

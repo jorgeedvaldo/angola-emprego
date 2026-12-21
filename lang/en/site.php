@@ -702,6 +702,13 @@ return [
         'senha_conta_candidato' => 'candidate',
         'senha_botao' => 'Set a new password',
         'senha_rodape' => 'This link expires in 60 minutes. If you did not ask for this, you can ignore this message.',
+        'aprovada_assunto' => 'Your company has been approved',
+        'aprovada_titulo' => 'Your company has been approved',
+        'aprovada_texto' => 'The Angola Emprego team has approved the registration of :empresa. You can now post jobs and receive applications.',
+        'aprovada_botao' => 'Open the company dashboard',
+        'aprovada_confirmar' => 'You only need to confirm your email: until you do, your company\'s public page will not be visible. In the dashboard you can ask for a new confirmation email.',
+        'aprovada_publica' => 'Your company\'s public page:',
+        'aprovada_rodape' => 'You received this message because you registered a company on Angola Emprego.',
     ],
 
     'recrutadores' => [
